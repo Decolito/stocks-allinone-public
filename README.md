@@ -32,7 +32,7 @@ For reproducibility, record the methodology commit, analysis date, source and da
 
 ## Repository data boundaries
 
-Commit methodology and deliberately anonymized or synthetic examples only. Keep persistent research evidence in a separate private repository; configure `STOCKS_EVIDENCE_REPO` with that repository’s owner/name to use the CLI. Do not commit restricted vendor data. Keep live holdings, watchlists, trades, broker exports, credentials and account identifiers outside tracked content. Review staged changes before committing. Git ignore rules apply to untracked files; they cannot remove data from earlier commits.
+Commit methodology and deliberately anonymized or synthetic examples only. Keep persistent research evidence in a private local store outside this repository. The public release includes a local validation engine and synthetic regression tests only; it does not include remote ingestion or publication tooling. Do not commit restricted vendor data. Keep live holdings, watchlists, trades, broker exports, credentials and account identifiers outside tracked content. Review staged changes before committing. Git ignore rules apply to untracked files; they cannot remove data from earlier commits.
 
 ## Migration check
 

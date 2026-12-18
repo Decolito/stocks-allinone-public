@@ -1,0 +1,77 @@
+# Stocks-Journ./Quali. | Journal workflows
+
+Use the journal owner’s explicitly configured native Google Sheets master. Keep its file ID, link, sheet IDs and account-specific configuration outside the public repository. Historical releases serve as read-only audit records. Use the configured journal timezone for timestamps and reporting, and the instrument’s exchange session for the classification cutoff.
+
+## Route the request
+
+| Request | Workflow |
+|---|---|
+| `RR`, `PP`, `MAE`, `MFE`, bare trade prices in a calculation request, support/supply distances, sizing or trade review | Follow [TRADING.md](TRADING.md). Standalone calculations are read-only. |
+| `DD.MM.YYYY TICKER` or historical setup classification | Follow [CLASSIFICATION.md](CLASSIFICATION.md). Return exactly seven tab-separated labels and 80–150 words of sourced justification. Standalone classifications are read-only. |
+| `<ticker> S0` | Run the [S0 stock screener](CLASSIFICATION.md#s0-stock-screener) after the user’s Trend Template check. |
+| `S1`, `S2`, `S3` or `S4` | Run the named [audited VC 2.5 stage](CLASSIFICATION.md#vc-25-stock-research). Use the required prior-stage handoff and the applicable LIVE or POINT-IN-TIME evidence cutoff. |
+| Prepare a trade or weekly entry plan | Follow [weekly entry preparation](TRADING.md#weekly-entry-preparation) and the existing risk and qualification rules. |
+| Update, import fills, reconcile the journal, or publish | Use the manual workflow below for the requested write scope. Reconcile actual IBKR executions and apply the same classification and risk rules. |
+| Explicit request to log an evaluation or plan without a fill | Use `Prepared trades`. Use that tab’s own headers and record `RR Detail` when applicable. |
+| Position review, performance review or audit | Read the live master. Confirm broker holdings and cost bases against account-specific evidence when needed. Unreconciled journal balances remain ledger balances. |
+
+For external-data tasks, load [Evidence retrieval and reuse](CLASSIFICATION.md#evidence-retrieval-and-reuse) alongside the selected workflow only when needed. Historical classification also loads the Market Regime subsection, including its session-cache rule. S0–S2 apply the retrieval rules; S3–S4 retain their handoff-only scope. Keep existing heading-based stage selectors and mandatory handoffs. For journal work, reuse only eligible classification evidence; broker coverage, live pre-write checks and read-back verification remain mandatory.
+
+## 1. Read the master and establish broker coverage
+
+- Resolve the exact sheet, headers, keys, formulas, validation and native table coverage. Capture the pre-update state, relevant counts and target ranges. Read overlapping, dated IBKR execution history through the latest completed session in scope. If the report is pending, retain the gap and retry with overlap on the next run.
+- Reconcile `STK` executions and exclude `CASH`/FX. A single connected IBKR account covers only that account. Verify every relevant linked account via account-identified exports or a configured multi-account Flex query. Record each account’s covered dates, source and execution-level fields, including identity, timestamp, side, quantity, price, currency and fees. Missing authentication, account IDs or date coverage means unknown coverage. A zero-fill result requires a successful report that covers the account and requested interval.
+- Use broker account + stable broker execution ID for deduplication. Preserve actual execution times and timezones, signed broker quantities and fees with their currency in source evidence. Reconcile counts, quantities and fees by account and currency. Flag conflicting IDs, unmatched exits and position differences. Treat a report without account IDs as spot-check evidence.
+- The optional local `fetch_flex_report.py` stages or validates IBKR Activity Flex XML. Keep the token, query ID and expected account configuration in the runner’s secret store. The first verification requires a real nonempty execution-level export covering the required accounts. Supply all distinct IDs privately in `IBKR_FLEX_EXPECTED_ACCOUNTS` and run `python3 fetch_flex_report.py --validate report.xml --through YYYY-MM-DD --require-executions`. An authenticated fetch uses `IBKR_FLEX_TOKEN`, `IBKR_FLEX_QUERY_ID` and `--output` to a private staging path, with `--through` set to the requested session. Verify the query covers the overlap.
+
+## 2. Handle screenshots and reconciliation exceptions
+
+- Import screenshot-derived stock transactions only on explicit user request. Transcribe visible facts and record the screenshot reference, date and journal-local timestamp, ticker, side, quantity, price, currency, venue, fees and any corroborating snapshot. Match that fingerprint against existing source notes and rows when the account/execution ID pair is incomplete. Require a unique match or flag ambiguity. Keep grouped fills grouped and record only broker IDs the evidence supplies.
+- Mark screenshot-only or account-unverified executions provisional in `Notes`, with the missing fields identified. Reconcile a verified match in place and retain the same internal keys. Replay of the same source must add zero rows. Keep unmatched or ambiguous sales outside normal position accounting and carry forward documented exceptions.
+- Maintain case-specific reconciliation exceptions in the private journal or private execution evidence store. Never commit actual trade IDs, execution IDs, quantities or unresolved transactions to this repository.
+
+## 3. Record fills and classifications in native Sheets
+
+The column and tab names below describe an example journal schema. Verify the actual schema and privately configured identifiers before applying it; do not assume a public copy is connected to a live journal.
+
+- Match each fill to the correct existing parent before creating a trade. Assign each new parent the next unique immutable `Trade Key` (`T…`) and each new execution the next unique immutable `Execution Key` (`E…`). Link using `Parent Trade Key`. Visible trade and execution IDs are calculated and can renumber after a backdated insert. A reopening after the position goes flat gets a fresh parent. `ENTRY` initiates exposure, `ADD` increases the existing position, `SCALE DOWN` is a partial exit and `EXIT` brings the reconciled position to zero. Use the existing `UNMATCHED SALE` convention only for documented evidence kept outside the normal position balance.
+- Append through the native `TradeExecutions` table on `Execution Log` (resolve the current sheet ID, table ID and header range from the configured journal). Extend the table through every new execution. Use a complete row’s formulas, formats and validation as the template and populate all row-specific inputs. Enter share magnitude in `Quantity` and let `Action` drive signed `Share Change`. Record actual date, price, currency, fees, source and notes. Preserve the formula columns, including `A:B`, `D` and `J:P`.
+- On the configured `Trades` tab, use the existing blank formula rows. Populate inputs and preserve formulas in `A`, `K`, `M:N`, `Z:AA` and `AK:AT`. Check fixed parent and summary range capacity before appending. Extend affected formulas and validations together when capacity requires it.
+- For verified new entries and explicitly authorized provisional screenshot imports, classify with completed historical data under [CLASSIFICATION.md](CLASSIFICATION.md). Write the seven exact labels as values to `D:J` on the row matched by Trade Key. Record the evaluation date, ticker, source, 80–150-word justification and any limitations in `Classification QA` with a traceable reference to the parent. For non-US stocks use SPY/QQQ as US context only. Explain every `UNVERIFIED` field. Support Level, Supply Level and Confirmation are outside the seven-field completeness requirement.
+- Use documented actual risk inputs and preserve the initial stop and target. Leave unsupported RR and excursion fields blank. As part of the same journal update, review newly closed parents and verify MAE/MFE where the evidence supports it. Follow the calculation and journal handoff rules in [TRADING.md](TRADING.md).
+
+### New positions
+
+Apply these rules prospectively to positions first opened after the journal owner’s chosen migration cutoff, including reopenings after a verified flat balance. Use the first execution date in the configured journal timezone. A late import of an older position or an add to an existing position does not start a new position. Continue recording authorized fills on existing parents without retroactively changing their initial quantities, notes or formula conventions.
+
+- Show **Initial Position Size** and **Current Shares** side by side in position reports. In the example journal schema, `T` (Position Size) holds the original opening quantity and `AN` (Current Shares) calculates the running balance. Keep `U` for Partial Sale. Preserve the master layout. Aggregate partial fills of the opening order once. Record subsequent adds and sales in the execution log without overwriting the opening quantity. Check that entries plus adds less sales equal Current Shares and compare with account-specific holdings.
+- For example, an opening of 10 shares and an add filled as 2 plus 3 shares give 10 initial and 15 current shares. A later sale of 4 leaves 11 current shares.
+- For a new parent only, check `AO` (Execution Gross P/L) before populating the blank row. If the legacy formula shows sale proceeds less purchases while open, preserve its gross calculation and guard it with an illustrative guard `=IF(OR(AE2="";AR2<>"CLOSED");"";…)` using the actual row and the existing gross calculation in place of the ellipsis. This is the sole exception to formula preservation above. Test in an isolated native copy before release. Leave `AO` blank for open, incomplete and untracked trades. Keep `AP` as gross buy cost. On closure verify zero shares, gross proceeds less gross purchases before fees, and fee-adjusted return separately. Never treat deployed capital as a loss. Report unrealized P/L separately only with a dated mark and supported remaining cost basis.
+- Derive the classification note from the seven saved labels in `D:J` and the matching Classification QA record by Trade Key. List only fields still marked `UNVERIFIED` and explain gaps in QA. Record missing risk inputs separately. Refresh the note when classifications change. On read-back, flag any contradiction between notes, labels and evidence.
+
+### Journal field coverage
+
+| Fields | Evidence and validation |
+|---|---|
+| `Execution Log` inputs `C`, `E:I`, `Q:U` | Execution date, action, share quantity, price, currency and fees from the broker or an explicitly authorized provisional source. Include the source, reason, timestamp and any gaps in notes, plus both immutable keys. |
+| `Execution Log` formulas `A:B`, `D`, `J:P` | Verify execution and parent IDs, ticker, gross value, signed share change, running balance, scale direction, add quality, completeness and net cash flow. |
+| `Trades` entry inputs `B:J`, `L`, `O:T`, `AE`, `AJ` | Verify entry date, ticker, seven labels, actual entry price, supported levels and confirmation, documented initial stop/target, initial shares, Trade Key and any dated RR Detail. |
+| `Trades` management and closing inputs `U:Y`, `AB:AD` | Reconcile partial sales, final exit price/date and the remaining shares. Record evidenced exit reason, signed MAE/MFE, rule violations and notes. Timing, risk and chart evidence govern which fields can be verified. |
+| `Trades` formulas `A`, `K`, `M:N`, `Z:AA`, `AK:AT` | Check chronological ID, initial RR, supply/support distances, Result (R), win flag, execution and add counts, current shares, gross P/L, total buy cost, effective return, execution status and scale profile. Preserve the existing formulas and reserved `AF:AI` fields. |
+| `Classification QA`, `Prepared trades`, summaries | Attach evidence and limitations to the parent by Trade Key. Keep plans and evaluation-only records in `Prepared trades`. Validate effects on `Monthly Tracker` and other dependent summaries. |
+
+For each affected trade or execution, report the fields supported by evidence, the expected derived values, and each unresolved or inapplicable field. Use `UNVERIFIED` for unsupported classification labels and leave unsupported numeric or discretionary inputs blank. Keep the broker source and original trade plan traceable.
+
+## 4. Validate and report each write
+
+1. Use a single writer to the same spreadsheet ID. Stage and validate logic changes in an isolated native copy. Before writing, re-read the targeted rows, table coverage and keys and compare them to the baseline. Stop and report any conflicting edit. After a failed or uncertain response, inspect live state before retrying.
+2. Validate added or changed ranges and their dependencies. Check preserved inputs, classifications, links, formulas and native features outside the approved changes. Verify unique keys, zero new orphan links, native table coverage and formulas on all new rows. Confirm correct date and ID types under the sheet locale, formula-generated IDs, reconciled parent balances, fees and cash flows by account and currency, and expected dashboard totals. Check `Monthly Tracker` and other dependent summaries for unexpected changes. Require error-free formulas in the affected ranges and check for any newly introduced errors elsewhere. Replay the source and require zero duplicate inserts.
+3. Read back every written range from the live master and verify the results before reporting success. Record before/after counts, covered dates, source and any exception. Version substantive successful releases in the existing native file and preserve Drive history. Link to the latest dated parent row using its verified row number, using the actual configured sheet ID and verified row number. Never expose the resulting live link publicly. A verified no-change run requires zero writes. Report failures with the affected date and failed check.
+
+## Scheduled audit
+
+Configure a read-only scheduled journal audit only if authorized by the journal owner. Report connectivity, actual account coverage, new stock-fill candidates, missing IDs, reconciliation conflicts and the actual write result. Enable unattended writes only after real execution evidence has verified all required accounts, native Sheets validation and duplicate replay have passed, and the owner explicitly authorizes activation. The journal workflow handles records and review only. Keep brokerage credentials private and leave order placement to the user.
+
+## Authoritative methodology and evidence persistence
+
+Use the explicitly selected methodology revision as authoritative for each run. This public repository is a reference implementation, not a connection to anyone’s live journal. Resolve its current commit at the start of a run and use all active files from that revision; project attachments are fallback snapshots only, not independent authorities. If GitHub is unavailable, disclose the fallback and version uncertainty. Do not silently mix revisions. Follow [EVIDENCE.md](EVIDENCE.md) for separately authorized persistence and reuse of verified public financial evidence in a configured private store; this is the sole exception to research read-only operation and does not authorize journal writes. Preserve independent S2 validation and S3/S4 handoff-only scope.

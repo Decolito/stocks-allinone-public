@@ -1,0 +1,35 @@
+# Private working data at the repository root
+/data/
+/journal/
+/private/
+/exports/
+/broker-exports/
+
+# Broker downloads, including files copied outside the working directories
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.ofx
+*.qfx
+*.qif
+*.xml
+*.flex
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local tooling
+.DS_Store
+__pycache__/
+.venv/
+~$*
+
+# Keep deployment evidence out of the public reference repository
+/evidence/records/
